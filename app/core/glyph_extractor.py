@@ -24,6 +24,19 @@ def extract(mask, rows, row_bounds=None):
     if mask.ndim != 2: raise ValueError('Ảnh nhị phân phải có hai chiều.')
     if row_bounds is None:
         row_bounds = runs(np.any(mask > 0, axis=1))
+        # Detached dots and accents can create several horizontal runs in one row.
+        # Use the largest whitespace gaps as row separators; column counts are
+        # still checked below, and all generated mappings need visual review.
+        if len(row_bounds) > len(rows) and rows:
+            gaps = [(row_bounds[i + 1][0] - row_bounds[i][1], i) for i in range(len(row_bounds) - 1)]
+            boundaries = set(i for _, i in sorted(gaps, reverse=True)[:len(rows)-1])
+            combined = []
+            start = row_bounds[0][0]
+            for i, (_, end) in enumerate(row_bounds):
+                if i in boundaries or i == len(row_bounds) - 1:
+                    combined.append((start, end))
+                    if i + 1 < len(row_bounds): start = row_bounds[i + 1][0]
+            row_bounds = combined
     if len(row_bounds) != len(rows):
         raise MappingError(f'Có {len(row_bounds)} vùng hàng, template yêu cầu {len(rows)}. Hãy chỉ định ranh giới hàng.')
     h, w = mask.shape

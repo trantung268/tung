@@ -1,4 +1,4 @@
-# AI Font Studio — bản thử nghiệm 0.2
+# AI Font Studio — bản thử nghiệm 0.3
 
 **Đây chưa phải V1.0, chưa phù hợp để tạo font hoàn chỉnh dùng trong thiết kế.** Ứng dụng thử nghiệm offline bằng tiếng Việt, có giao diện PySide6 và pipeline bitmap → vector → font. Xem giới hạn bên dưới trước khi dùng.
 
@@ -12,7 +12,7 @@ Trên Linux, tạo virtualenv, chạy `pip install -r requirements.txt`, sau đ�
 
 ## Dùng bản thử nghiệm
 
-- Chọn **Thêm ảnh + template** để chọn ảnh rồi chọn JSON tương ứng. Có thể thêm nhiều ảnh lần lượt; mapping trùng sẽ bị từ chối. Bạn có thể thử `sample_images/synthetic_uppercase.png` cùng file JSON cạnh đó. Đây chỉ là các hình tổng hợp để kiểm thử.
+- Nhấn từng nút **Chọn ảnh chữ HOA**, **chữ thường**, **Số và ký hiệu**, **Chữ và dấu tiếng Việt** để chọn tối đa bốn ảnh. Sau đó bấm **Tách các ảnh đã chọn**. Mẫu ký tự đã có sẵn; không cần chọn file JSON. Bạn có thể thử ảnh `sample_images/synthetic_uppercase.png` ở ô chữ HOA. Đây là hình tổng hợp để kiểm thử.
 - Chọn glyph trong bảng để xem bitmap; sửa trực tiếp ô ký tự nếu gán sai. **Lưu project** lưu các bitmap đã crop và mapping trong JSON `.fontproj`; **Mở project** đọc lại. Không sử dụng pickle. Project chưa lưu ảnh gốc, template hay cài đặt ghép dấu.
 - **Xem font** tạo TTF tạm thời và nạp bằng Qt. Dòng cảnh báo cho biết những ký tự trong văn bản không có trong font; Qt có thể dùng font thay thế cho các ký tự này. Bấm xem lại sau mỗi lần sửa hoặc thay nội dung văn bản.
 - **Xuất TTF / OTF** xuất font thử nghiệm sau khi xác nhận. OTF chứa CFF thật, không chỉ đổi phần mở rộng. Kiểm tra đường dẫn trước khi xuất vì file cùng tên có thể bị ghi đè. Font không được cài đặt tự động.
@@ -26,7 +26,7 @@ Tách hàng/cột dựa trên khoảng trống; nét chạm nhau hoặc chi ti�
 
 ## Đã kiểm thử
 
-Các test tổng hợp kiểm tra tách, dừng khi sai số vùng, xử lý nền, lỗ trong glyph, font TTF/CFF mở lại và render bằng FreeType, lưu/mở project, giao diện Qt ở chế độ offscreen, và ghép một số composite NFC. Chưa kiểm thử Windows, HarfBuzz, Photoshop, Illustrator hay Word. Kiểm thử tổng hợp không đảm bảo chất lượng font thiết kế.
+Các test tổng hợp kiểm tra tách bốn ảnh tổng hợp, chọn ảnh không yêu cầu JSON, dừng khi sai số vùng, xử lý nền, lỗ trong glyph, font TTF/CFF mở lại và render bằng FreeType, lưu/mở project, giao diện Qt ở chế độ offscreen, và ghép một số composite NFC. Chưa kiểm thử Windows, HarfBuzz, Photoshop, Illustrator hay Word. Kiểm thử tổng hợp không đảm bảo chất lượng font thiết kế.
 
 ## Hạn chế còn lại
 
@@ -34,7 +34,7 @@ Các test tổng hợp kiểm tra tách, dừng khi sai số vùng, xử lý n�
 - Chưa có GPOS mark-to-base / mark-to-mark, hỗ trợ NFD đáng tin cậy, anchor, chỉnh dấu, kiểm tra va chạm hay bảo đảm đủ 134 ký tự tiếng Việt. Không tuyên bố tiếng Việt hoàn chỉnh.
 - Vector là các đoạn thẳng, chưa fit Bézier và chưa có các điều khiển smoothing, fidelity hay corner. Metrics và vị trí dấu chỉ là ước lượng; `.notdef` trống.
 - Chưa có kiểm tra tự động chất lượng ảnh, self-intersection và lỗi outline đầy đủ; chưa có SVG, progress thực tế/cancel, autosave, recent projects hay nhiều cài đặt xuất.
-- Nạp từng ảnh và một template đi kèm; chưa có tự động xử lý 4 ảnh trong một lệnh. Không nhận diện OCR hoặc phục hồi ký tự thiếu. Chưa có AI.
+- Có thể chọn tối đa bốn ảnh và xử lý cùng lượt. Mẫu số và ký hiệu được sắp theo ảnh tham khảo, có thể không khớp các ảnh khác. Khi sai số vùng, ảnh đó bị bỏ qua và hiển thị lỗi; có thể các ảnh thực tế cần tách thủ công mà bản này chưa hỗ trợ. Không nhận diện OCR hoặc phục hồi ký tự thiếu. Chưa có AI.
 - EXE và các script Windows chưa được kiểm thử trên Windows. Project hiện chỉ lưu bitmap crop, mapping và tên font, không phải mọi dữ liệu theo yêu cầu V1.0.
 
 ## Kế hoạch còn lại

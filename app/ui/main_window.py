@@ -6,27 +6,39 @@ from app.core.image_processor import load_mask
 from app.core.glyph_extractor import extract, GlyphCrop
 from app.core.font_builder import build_ttf, build_otf
 from app.core import project_manager
+from app.core.sheet_presets import PRESETS
 
 class ExtractWorker(QThread):
-    done = Signal(object)
-    failed = Signal(str)
-    def __init__(self, image, template):
-        super().__init__(); self.image=image; self.template=template
+    done = Signal(object, object)
+    def __init__(self, sheets):
+        super().__init__(); self.sheets = dict(sheets)
     def run(self):
-        try:
-            with open(self.template, encoding='utf-8') as f: config=json.load(f)
-            self.done.emit(extract(load_mask(self.image,config.get('threshold')),config['rows'],config.get('row_bounds')))
-        except Exception as exc: self.failed.emit(str(exc))
+        all_crops, failures = [], []
+        for key, image in self.sheets.items():
+            title, rows = PRESETS[key]
+            try:
+                all_crops.extend(extract(load_mask(image), rows))
+            except Exception as exc:
+                failures.append(f'{title}: {exc}')
+        self.done.emit(all_crops, failures)
 
 class MainWindow(QMainWindow):
     def __init__(self):
-        super().__init__(); self.crops=[]; self.project_path=None; self.worker=None; self.preview_path=None; self.font_id=None
+        super().__init__(); self.crops=[]; self.project_path=None; self.worker=None; self.preview_path=None; self.font_id=None; self.sheet_paths={}
         self.setWindowTitle('AI Font Studio — bản thử nghiệm'); self.resize(1200,780)
         root=QWidget(); self.setCentralWidget(root); layout=QVBoxLayout(root)
         title=QLabel('AI FONT STUDIO  /  WORKSPACE THỬ NGHIỆM'); title.setStyleSheet('font-size: 18px; font-weight: bold; padding: 8px;'); layout.addWidget(title)
         bar=QHBoxLayout(); layout.addLayout(bar)
-        for label,callback in [('Thêm ảnh + template',self.import_sheet),('Mở project',self.open_project),('Lưu project',self.save_project),('Xóa glyph',self.delete_selected),('Xem font',self.preview_font),('Xuất TTF / OTF',self.export_font)]:
+        for label,callback in [('Tách các ảnh đã chọn',self.process_sheets),('Mở project',self.open_project),('Lưu project',self.save_project),('Xóa glyph',self.delete_selected),('Xem font',self.preview_font),('Xuất TTF / OTF',self.export_font)]:
             button=QPushButton(label); button.clicked.connect(callback); bar.addWidget(button)
+        instructions=QLabel('1. Chọn từng ảnh theo đúng loại.  2. Nhấn “Tách các ảnh đã chọn”.  3. Kiểm tra từng ký tự trước khi xuất.')
+        instructions.setWordWrap(True); layout.addWidget(instructions)
+        self.sheet_labels={}
+        for key,(name,_) in PRESETS.items():
+            line=QHBoxLayout(); button=QPushButton('Chọn ảnh ' + name)
+            button.clicked.connect(lambda checked=False, k=key: self.choose_sheet(k)); line.addWidget(button)
+            label=QLabel('Chưa chọn ảnh'); label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+            line.addWidget(label,1); self.sheet_labels[key]=label; layout.addLayout(line)
         familyline=QHBoxLayout(); familyline.addWidget(QLabel('Tên font:')); self.family=QLineEdit('AI Font Studio Draft'); familyline.addWidget(self.family); self.compose=QCheckBox('Ghép dấu NFC thử nghiệm'); familyline.addWidget(self.compose); layout.addLayout(familyline)
         split=QSplitter(); layout.addWidget(split,1)
         self.table=QTableWidget(0,4); self.table.setHorizontalHeaderLabels(['Ký tự (sửa trực tiếp)','Unicode','BBox (x0,y0,x1,y1)','Ảnh']); self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch); self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows); self.table.itemChanged.connect(self.mapping_changed); self.table.itemSelectionChanged.connect(self.show_glyph); split.addWidget(self.table)
@@ -35,18 +47,37 @@ class MainWindow(QMainWindow):
         self.log=QLabel('Tách ảnh dựa vào template. Hãy kiểm tra từng mapping trước khi xuất.'); self.log.setWordWrap(True); layout.addWidget(self.log)
         self.setStyleSheet('QWidget {background:#1a1c22;color:#e8e9ef;font-size:13px;} QPushButton {background:#343949;padding:8px;border:1px solid #515a70;border-radius:4px;} QPushButton:hover {background:#485273;} QLineEdit,QTextEdit,QTableWidget {background:#111318;border:1px solid #393d4b;} QHeaderView::section {background:#303442;padding:6px;}')
     def warn(self,message): QMessageBox.warning(self,'AI Font Studio',message)
-    def import_sheet(self):
+    def choose_sheet(self, key):
+        path,_=QFileDialog.getOpenFileName(self, 'Chọn ảnh ' + PRESETS[key][0], '', 'Ảnh (*.png *.jpg *.jpeg *.webp)')
+        if path:
+            self.sheet_paths[key]=path
+            self.sheet_labels[key].setText(os.path.basename(path))
+            self.sheet_labels[key].setToolTip(path)
+
+    def process_sheets(self):
         if self.worker and self.worker.isRunning(): return
-        image,_=QFileDialog.getOpenFileName(self,'Chọn ảnh','','Ảnh (*.png *.jpg *.jpeg *.webp)')
-        if not image: return
-        template,_=QFileDialog.getOpenFileName(self,'Chọn template JSON','','JSON (*.json)')
-        if not template: return
-        self.log.setText('Đang tách ảnh…'); self.worker=ExtractWorker(image,template); self.worker.done.connect(self.import_done); self.worker.failed.connect(self.import_failed); self.worker.start()
-    def import_done(self,crops):
-        existing={c.char for c in self.crops}; duplicates=existing.intersection(c.char for c in crops)
-        if duplicates: self.warn('Mapping trùng với glyph đã có: '+''.join(sorted(duplicates))+'. Không thêm ảnh này.'); return
-        self.crops.extend(crops); self.refresh(); self.log.setText(f'Đã thêm {len(crops)} glyph. Cần kiểm tra mapping bằng mắt.')
-    def import_failed(self,message): self.log.setText('Không thể tách ảnh.'); self.warn(message)
+        if not self.sheet_paths:
+            self.warn('Hãy chọn ít nhất một ảnh trước khi tách.'); return
+        if self.crops and QMessageBox.question(self, 'Tách lại ảnh', 'Tách lại sẽ thay danh sách glyph hiện tại bằng kết quả mới. Hãy lưu project trước nếu muốn giữ các chỉnh sửa. Tiếp tục?') != QMessageBox.StandardButton.Yes:
+            return
+        self.log.setText('Đang tách ảnh, vui lòng đợi…')
+        self.worker=ExtractWorker(self.sheet_paths); self.worker.done.connect(self.process_done); self.worker.start()
+
+    def process_done(self, crops, failures):
+        chars=[c.char for c in crops]
+        if len(set(chars)) != len(chars):
+            self.warn('Có ký tự bị trùng giữa các ảnh. Danh sách cũ được giữ nguyên.'); return
+        if crops:
+            self.crops=crops; self.refresh()
+            self.log.setText(f'Đã tách {len(crops)} glyph. Hãy kiểm tra mapping bằng mắt trước khi xuất.')
+        else:
+            self.log.setText('Không tách được ảnh; danh sách glyph cũ được giữ nguyên.')
+        if failures:
+            self.warn('Một số ảnh chưa tách được:\n\n' + '\n'.join(failures) + '\n\nẢnh AI có thể có chữ dính, thiếu hoặc sai thứ tự. Bộ tách hiện còn hạn chế; các ảnh đó chưa được đưa vào font.')
+
+    def import_done(self, crops):
+        # Kept as a simple programmatic entry point for the window tests.
+        self.process_done(crops, [])
     def refresh(self):
         self.table.blockSignals(True); self.table.setRowCount(len(self.crops))
         for i,c in enumerate(self.crops):
