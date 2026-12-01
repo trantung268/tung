@@ -1,0 +1,5 @@
+@echo off
+py -3.11 -m venv .venv
+if errorlevel 1 exit /b 1
+.venv\Scripts\python -m pip install -r requirements.txt
+pause

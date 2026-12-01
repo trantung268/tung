@@ -1,0 +1,10 @@
+[project]
+name = "ai-font-studio"
+version = "0.1.0"
+requires-python = ">=3.11"
+dependencies = ["numpy>=1.26,<3", "Pillow>=10,<13", "opencv-python-headless>=4.9,<5", "fonttools>=4.50,<5"]
+[project.optional-dependencies]
+test = ["pytest>=8,<10"]
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
